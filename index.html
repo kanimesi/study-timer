@@ -1,0 +1,384 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>学習スケジュールタイマー</title>
+<style>
+  /* 実用ツール風: 無地・装飾なし、アクセントは1色だけ */
+  :root{
+    --bg:#222222; --surface:#2b2b2b; --surface2:#333333;
+    --text:#eeeeee; --muted:#a8a8a8; --border:#4a4a4a;
+    --accent:#5b8dd9;
+  }
+  *{box-sizing:border-box; -webkit-tap-highlight-color:transparent;}
+  body{margin:0; background:var(--bg); color:var(--text);
+    font-family:-apple-system,BlinkMacSystemFont,"Hiragino Sans","Noto Sans JP",sans-serif;
+    padding:16px 14px 40px; max-width:640px; margin:0 auto;}
+  h1{font-size:18px; font-weight:600; margin:4px 0 2px;}
+  .date-line{color:var(--muted); font-size:14px; margin-bottom:14px;}
+  .sessions{display:flex; flex-wrap:wrap; gap:6px; margin-bottom:14px;}
+  .chip{border:1px solid var(--border); background:var(--surface); color:var(--text);
+    border-radius:3px; padding:9px 16px; font-size:16px; cursor:pointer;}
+  .chip.active{background:var(--surface2); border-color:var(--accent); font-weight:700;}
+  .startrow{display:flex; align-items:center; gap:10px; margin-bottom:14px; flex-wrap:wrap;}
+  .startrow label{font-size:15px; color:var(--muted);}
+  input[type="time"]{background:var(--surface); color:var(--text); border:1px solid var(--border);
+    border-radius:3px; padding:8px 10px; font-size:17px;}
+  .btn{border:1px solid var(--border); border-radius:3px; padding:12px 20px; font-size:16px; cursor:pointer;
+    background:var(--surface2); color:var(--text);}
+  .btn-primary{background:var(--accent); border-color:var(--accent); color:#ffffff; font-weight:700;}
+  .btn-sub{background:var(--surface2); color:var(--text);}
+  .btn:disabled{opacity:.45;}
+  .now-card{background:var(--surface); border:1px solid var(--border); border-radius:3px;
+    padding:16px; margin-bottom:14px;}
+  .now-label{font-size:22px; font-weight:700; line-height:1.4; margin-bottom:4px;}
+  .now-remain{font-size:56px; font-weight:700; font-variant-numeric:tabular-nums; line-height:1.15;}
+  .now-range{color:var(--muted); font-size:15px; margin-top:2px;}
+  .next-line{font-size:15px; color:var(--muted); margin-top:10px;}
+  .next-line b{color:var(--text);}
+  .controls{display:flex; gap:8px; margin-bottom:16px; flex-wrap:wrap;}
+  .progress-wrap{background:var(--surface2); height:8px; overflow:hidden; margin-bottom:6px;}
+  .progress-bar{background:var(--accent); height:100%; width:0%;}
+  .progress-text{color:var(--muted); font-size:13px; text-align:right; margin-bottom:14px;}
+  .block{display:flex; align-items:center; gap:10px; background:var(--surface);
+    border:1px solid var(--border); border-radius:3px; padding:12px; margin-bottom:6px; cursor:pointer;}
+  .block .range{color:var(--muted); font-size:14px; font-variant-numeric:tabular-nums; white-space:nowrap;}
+  .block .name{font-size:16px; flex:1; line-height:1.4;}
+  .block .min{color:var(--muted); font-size:14px; white-space:nowrap;}
+  .block.current{border-color:var(--accent); background:var(--surface2);}
+  .block.done{opacity:.55;}
+  .block.done .name{text-decoration:line-through;}
+  .empty{background:var(--surface); border:1px solid var(--border); border-radius:3px;
+    padding:20px 16px; color:var(--muted); font-size:16px;}
+  .note{color:var(--muted); font-size:13px; margin-top:18px; line-height:1.6;}
+</style>
+</head>
+<body>
+<h1>学習スケジュールタイマー</h1>
+<div class="date-line" id="dateLine"></div>
+
+<div class="sessions" id="sessions"></div>
+
+<div id="main" style="display:none">
+  <div class="startrow">
+    <label for="startTime">開始時刻</label>
+    <input type="time" id="startTime">
+    <button class="btn btn-sub" id="nowBtn">今の時刻に</button>
+  </div>
+
+  <div class="now-card">
+    <div class="now-label" id="nowLabel">スタートを押してね</div>
+    <div class="now-remain" id="nowRemain">--:--</div>
+    <div class="now-range" id="nowRange"></div>
+    <div class="next-line" id="nextLine"></div>
+  </div>
+
+  <div class="controls">
+    <button class="btn btn-primary" id="startBtn">スタート</button>
+    <button class="btn btn-sub" id="pauseBtn" disabled>一時停止</button>
+    <button class="btn btn-sub" id="skipBtn" disabled>次へスキップ</button>
+  </div>
+
+  <div class="progress-wrap"><div class="progress-bar" id="progressBar"></div></div>
+  <div class="progress-text" id="progressText"></div>
+
+  <div id="blocks"></div>
+</div>
+
+<div class="empty" id="empty" style="display:none">この日のスケジュールはまだ入ってないよ</div>
+
+<p class="note">ブロックをタップすると、そこから開始できます。ブロックが終わると音が鳴って自動で次に進みます（音はスタートを押した後に有効になります）。</p>
+
+<script src="schedule.js"></script>
+<script>
+(function(){
+  "use strict";
+  var SCHEDULE = window.SCHEDULE || {};
+
+  function pad(n){ return (n<10?"0":"")+n; }
+  function todayStr(){
+    var d = new Date();
+    return d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate());
+  }
+  function fmtHM(mins){ // 分 -> "H:MM"
+    return Math.floor(mins/60)+":"+pad(mins%60);
+  }
+  function fmtClock(date){
+    return pad(date.getHours())+":"+pad(date.getMinutes());
+  }
+  function fmtRemain(sec){
+    if(sec<0) sec=0;
+    var h = Math.floor(sec/3600), m = Math.floor((sec%3600)/60), s = sec%60;
+    if(h>0) return h+":"+pad(m)+":"+pad(s);
+    return pad(m)+":"+pad(s);
+  }
+
+  var today = todayStr();
+  var dayData = SCHEDULE[today] || null;
+  var sessionNames = dayData ? Object.keys(dayData) : [];
+  var currentSession = sessionNames.length ? sessionNames[sessionNames.length-1] : null;
+  var blocks = [];        // {label, minutes, startMin, endMin} startMinは開始時刻からの経過分ではなく絶対分(時*60+分)
+  var startDate = null;   // セッション開始日時(Date)
+  var timerId = null;
+  var paused = false;
+  var pauseStartedAt = null;
+  var totalPausedMs = 0;
+  var currentIdx = -1;
+  var finished = false;
+  var audioCtx = null;
+  var wakeLock = null;
+
+  var el = function(id){ return document.getElementById(id); };
+  var dateLine = el("dateLine"), sessionsEl = el("sessions"), mainEl = el("main"),
+      emptyEl = el("empty"), startTimeEl = el("startTime"),
+      nowLabel = el("nowLabel"), nowRemain = el("nowRemain"), nowRange = el("nowRange"),
+      nextLine = el("nextLine"), startBtn = el("startBtn"), pauseBtn = el("pauseBtn"),
+      skipBtn = el("skipBtn"), blocksEl = el("blocks"),
+      progressBar = el("progressBar"), progressText = el("progressText");
+
+  var wd = ["日","月","火","水","木","金","土"];
+  var td = new Date();
+  dateLine.textContent = td.getFullYear()+"年"+(td.getMonth()+1)+"月"+td.getDate()+"日（"+wd[td.getDay()]+"）";
+
+  if(!dayData){
+    emptyEl.style.display = "block";
+    return;
+  }
+  mainEl.style.display = "block";
+
+  sessionNames.forEach(function(name){
+    var b = document.createElement("button");
+    b.className = "chip" + (name===currentSession ? " active" : "");
+    b.textContent = name;
+    b.addEventListener("click", function(){
+      currentSession = name;
+      Array.prototype.forEach.call(sessionsEl.children, function(c){ c.classList.remove("active"); });
+      b.classList.add("active");
+      stopTimer();
+      buildBlocks();
+      renderIdle();
+    });
+    sessionsEl.appendChild(b);
+  });
+
+  function parseStart(){
+    var v = startTimeEl.value;
+    var now = new Date();
+    if(!v){
+      return new Date(now.getTime());
+    }
+    var parts = v.split(":");
+    var d = new Date(now.getFullYear(), now.getMonth(), now.getDate(), parseInt(parts[0],10), parseInt(parts[1],10), 0, 0);
+    return d;
+  }
+
+  function buildBlocks(){
+    var base = parseStart();
+    var cursor = base.getHours()*60 + base.getMinutes();
+    blocks = (dayData[currentSession] || []).map(function(b){
+      var item = { label:b.label, minutes:b.minutes, startMin:cursor, endMin:cursor + b.minutes };
+      cursor += b.minutes;
+      return item;
+    });
+  }
+
+  function blockDate(minAbs){
+    var base = parseStart();
+    var d = new Date(base.getFullYear(), base.getMonth(), base.getDate(), 0, minAbs, 0, 0);
+    return d;
+  }
+
+  function renderList(activeIdx){
+    blocksEl.innerHTML = "";
+    blocks.forEach(function(b, i){
+      var div = document.createElement("div");
+      div.className = "block" + (i===activeIdx ? " current" : "") + (activeIdx>=0 && i<activeIdx ? " done" : "");
+      div.innerHTML = "";
+      var r = document.createElement("span"); r.className="range";
+      r.textContent = fmtClock(blockDate(b.startMin)) + "〜" + fmtClock(blockDate(b.endMin));
+      var n = document.createElement("span"); n.className="name"; n.textContent = b.label;
+      var m = document.createElement("span"); m.className="min"; m.textContent = fmtHM(b.minutes);
+      div.appendChild(r); div.appendChild(n); div.appendChild(m);
+      div.addEventListener("click", function(){ startFrom(i); });
+      blocksEl.appendChild(div);
+    });
+    var total = blocks.reduce(function(a,b){ return a+b.minutes; }, 0);
+    progressText.textContent = "合計 " + fmtHM(total) + " ／ 終了 " +
+      (blocks.length ? fmtClock(blockDate(blocks[blocks.length-1].endMin)) : "--:--");
+  }
+
+  function renderIdle(){
+    buildBlocks();
+    renderList(-1);
+    nowLabel.textContent = "スタートを押してね";
+    nowRemain.textContent = "--:--";
+    nowRange.textContent = "";
+    nextLine.textContent = blocks.length ? ("最初は「" + blocks[0].label + "」") : "";
+    progressBar.style.width = "0%";
+    startBtn.disabled = false;
+    pauseBtn.disabled = true;
+    skipBtn.disabled = true;
+    pauseBtn.textContent = "一時停止";
+  }
+
+  function ensureAudio(){
+    if(!audioCtx){
+      try{ audioCtx = new (window.AudioContext || window.webkitAudioContext)(); }catch(e){}
+    }
+    if(audioCtx && audioCtx.state === "suspended"){ audioCtx.resume(); }
+  }
+  function beep(times){
+    if(!audioCtx) return;
+    var t = audioCtx.currentTime;
+    for(var i=0;i<times;i++){
+      var osc = audioCtx.createOscillator();
+      var gain = audioCtx.createGain();
+      osc.type = "sine"; osc.frequency.value = 880;
+      gain.gain.setValueAtTime(0.0001, t + i*0.35);
+      gain.gain.exponentialRampToValueAtTime(0.25, t + i*0.35 + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t + i*0.35 + 0.28);
+      osc.connect(gain); gain.connect(audioCtx.destination);
+      osc.start(t + i*0.35); osc.stop(t + i*0.35 + 0.3);
+    }
+  }
+
+  function requestWakeLock(){
+    if("wakeLock" in navigator){
+      navigator.wakeLock.request("screen").then(function(wl){
+        wakeLock = wl;
+      }).catch(function(){});
+    }
+  }
+  function releaseWakeLock(){
+    if(wakeLock){ try{ wakeLock.release(); }catch(e){} wakeLock = null; }
+  }
+  document.addEventListener("visibilitychange", function(){
+    if(document.visibilityState === "visible" && timerId && !paused){ requestWakeLock(); }
+  });
+
+  function elapsedSec(){
+    var now = new Date();
+    var ms = now.getTime() - startDate.getTime() - totalPausedMs;
+    if(paused && pauseStartedAt){ ms -= (now.getTime() - pauseStartedAt.getTime()); }
+    return Math.floor(ms/1000);
+  }
+
+  function tick(){
+    var elSec = elapsedSec();
+    var totalSec = blocks.reduce(function(a,b){ return a+b.minutes*60; }, 0);
+    // 現在のブロックを特定
+    var acc = 0, idx = -1, remain = 0;
+    for(var i=0;i<blocks.length;i++){
+      var dur = blocks[i].minutes*60;
+      if(elSec < acc + dur){ idx = i; remain = acc + dur - elSec; break; }
+      acc += dur;
+    }
+    if(idx === -1){
+      finishAll();
+      return;
+    }
+    if(idx !== currentIdx){
+      if(currentIdx !== -1){ beep(3); }
+      currentIdx = idx;
+      renderList(idx);
+    }
+    var b = blocks[idx];
+    nowLabel.textContent = b.label;
+    nowRemain.textContent = fmtRemain(remain);
+    nowRange.textContent = fmtClock(blockDate(b.startMin)) + "〜" + fmtClock(blockDate(b.endMin));
+    var nb = blocks[idx+1];
+    nextLine.innerHTML = "";
+    if(nb){
+      var span = document.createElement("span");
+      span.textContent = "次は ";
+      var bold = document.createElement("b"); bold.textContent = nb.label;
+      nextLine.appendChild(span); nextLine.appendChild(bold);
+    } else {
+      nextLine.textContent = "これが最後のブロック";
+    }
+    progressBar.style.width = Math.min(100, (elSec/totalSec)*100) + "%";
+  }
+
+  function finishAll(){
+    stopTimer();
+    finished = true;
+    beep(5);
+    nowLabel.textContent = "おつかれさま！全部終わり";
+    nowRemain.textContent = "0:00";
+    nowRange.textContent = "";
+    nextLine.textContent = "";
+    renderList(blocks.length);
+    progressBar.style.width = "100%";
+    startBtn.disabled = false;
+    pauseBtn.disabled = true;
+    skipBtn.disabled = true;
+  }
+
+  function startFrom(idx){
+    ensureAudio();
+    buildBlocks();
+    // 指定したブロックが「今」から始まるよう開始日時を逆算する
+    // （一覧の時刻表示は開始時刻ベースの予定のまま）
+    var offsetMin = 0;
+    for(var i=0;i<idx;i++){ offsetMin += blocks[i].minutes; }
+    startDate = new Date(new Date().getTime() - offsetMin*60000);
+    totalPausedMs = 0; paused = false; pauseStartedAt = null;
+    currentIdx = -1; finished = false;
+    if(timerId) clearInterval(timerId);
+    timerId = setInterval(tick, 250);
+    startBtn.disabled = true;
+    pauseBtn.disabled = false;
+    skipBtn.disabled = false;
+    pauseBtn.textContent = "一時停止";
+    requestWakeLock();
+    tick();
+  }
+
+  function stopTimer(){
+    if(timerId){ clearInterval(timerId); timerId = null; }
+    releaseWakeLock();
+    currentIdx = -1; finished = false;
+  }
+
+  startBtn.addEventListener("click", function(){ startFrom(0); });
+  skipBtn.addEventListener("click", function(){
+    if(currentIdx < 0) return;
+    if(currentIdx >= blocks.length-1){ finishAll(); return; }
+    startFrom(currentIdx+1);
+  });
+  pauseBtn.addEventListener("click", function(){
+    if(!timerId) return;
+    if(!paused){
+      paused = true; pauseStartedAt = new Date();
+      pauseBtn.textContent = "再開";
+    } else {
+      totalPausedMs += (new Date().getTime() - pauseStartedAt.getTime());
+      paused = false; pauseStartedAt = null;
+      pauseBtn.textContent = "一時停止";
+      tick();
+    }
+  });
+  el("nowBtn").addEventListener("click", function(){
+    var now = new Date();
+    startTimeEl.value = pad(now.getHours())+":"+pad(now.getMinutes());
+    if(!timerId){ buildBlocks(); renderList(-1); }
+  });
+  startTimeEl.addEventListener("change", function(){
+    if(!timerId){ buildBlocks(); renderList(-1); }
+  });
+
+  // 初期表示: 開始時刻は現在時刻
+  var now0 = new Date();
+  startTimeEl.value = pad(now0.getHours())+":"+pad(now0.getMinutes());
+  renderIdle();
+
+  if("serviceWorker" in navigator){
+    window.addEventListener("load", function(){
+      navigator.serviceWorker.register("sw.js").catch(function(){});
+    });
+  }
+})();
+</script>
+</body>
+</html>
