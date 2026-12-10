@@ -34,5 +34,5 @@ window.SCHEDULE = {
     "昼": [
       { label: "租税Input テキスト加工", minutes: 40 }
     ]
-   
+  }   
 };
