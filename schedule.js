@@ -19,7 +19,7 @@ window.SCHEDULE = {
       { label: "財務理論 理論確認", minutes: 40 }
     ],
     "夜": [
-      { label: "租税 所得税 問題1-1 解き直し", minutes: 70 },
+      { label: "租税 法人税 問題1-1 解き直し＋問題2-4〜", minutes: 70 },
       { label: "財務理論 講義＋集約", minutes: 40 },
       { label: "財務理論 テキスト 論上1範囲の確認", minutes: 40 }
     ]
