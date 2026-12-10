@@ -33,11 +33,6 @@ window.SCHEDULE = {
     ],
     "昼": [
       { label: "租税Input テキスト加工", minutes: 40 }
-    ],
-    "夜": [
-      { label: "財務 第2編 問題1-1 連結財務諸表作成の基本問題", minutes: 70 },
-      { label: "企業法 論点まとめの加工", minutes: 40 },
-      { label: "財務理論 テキスト 論上1範囲の確認", minutes: 40 }
     ]
-  }
+   
 };
