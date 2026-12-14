@@ -84,7 +84,7 @@ window.SCHEDULE = {
       { label: "企業法 論点まとめ 復習10m＋新規30m", minutes: 40 }
     ],
     "通勤帰り": [
-      { label: "経営学 苦手10m＋記述・対比30m（CPA Web問題集）", minutes: 40 }
+      { label: "経営学 講義 第1回（復習）", minutes: 40 }
     ],
     "昼": [
       { label: "財務理論 理論確認（論上1範囲）", minutes: 40 }
