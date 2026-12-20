@@ -170,8 +170,8 @@ window.SCHEDULE = {
     "昼": [{ label: "財務理論 理論確認", minutes: 40 }],
     "夜": [
       { label: "経営学 講義 第4回", minutes: 40 },
-      { label: "租税・計算 法人税 番号順の続き", minutes: 70 },
-      { label: "財務 論上1 提出準備の残り・テキスト", minutes: 40 }
+      { label: "租税・計算 法人税 問題3-7〜", minutes: 70 },
+      { label: "財務理論 テキスト確認（翌日の通勤科目の章）", minutes: 40 }
     ]
   },
   "2026-12-22": {
