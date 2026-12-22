@@ -190,8 +190,8 @@ window.SCHEDULE = {
     "昼": [{ label: "租税Input テキスト加工", minutes: 40 }],
     "夜": [
       { label: "経営学 講義 第4回", minutes: 40 },
-      { label: "管理・計算 Q-11 標準原価計算（1）", minutes: 70 },
-      { label: "テキスト 翌日の通勤科目の章", minutes: 40 }
+      { label: "管理・計算 Q-23 資金管理とキャッシュ・フロー管理（3）", minutes: 70 },
+      { label: "管理 論上1 提出準備（残っていれば優先）／財務理論 テキスト確認", minutes: 40 }
     ]
   },
   "2026-12-24": {
